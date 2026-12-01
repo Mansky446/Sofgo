@@ -1,6 +1,7 @@
 enum Method {
     GET = 0,
-    POST = 1
+    POST = 1,
+    DELETE = 2
 };
 
 type RequestData = {
@@ -10,13 +11,24 @@ type RequestData = {
     body: string | null
 };
 
-const METHOD_STRINGS = ["GET", "POST"];
+const METHOD_STRINGS = ["GET", "POST", "DELETE"];
 
 type PostHandler = (req: Request, ...params: string[]) => Response | Promise<Response>;
+type DeleteHandler = (req: Request, ...params: string[]) => Response | Promise<Response>;
+type GetAuthHandler = (req: Request, ...params: string[]) => Response | Promise<Response>;
 type GetHandler = ((search: URLSearchParams, ...params: string[]) => Response | Promise<Response>) | ((...params: string[]) => Response | Promise<Response>);
-type Handler = PostHandler | GetHandler;
+type Handler = PostHandler | GetHandler | DeleteHandler | GetAuthHandler;
 type DRouteDetail = { method: Method, handler: string, params: { at: number, name: string }[] };
-type DRouteAny = { static: DRouteDetail | null, dynamic: DRouteDetail | null, staticNext: { [key: string]: DRouteAny }, dynamicNext: DRouteAny | null };
+type DRouteAny = {
+    static: { [method: number]: DRouteDetail },
+    dynamic: { [method: number]: DRouteDetail },
+    staticNext: { [key: string]: DRouteAny },
+    dynamicNext: DRouteAny | null
+};
+
+function emptyDRouteAny(): DRouteAny {
+    return { static: {}, dynamic: {}, staticNext: {}, dynamicNext: null };
+}
 
 function pathStripper(path: string): string {
     path = path.trim();
@@ -69,25 +81,34 @@ function handlerToString(handler: Handler): string | null {
     return null;
 }
 
-function generateDRouteDetailBlock(dRouteDetail: DRouteDetail): string {
-    let code = `{ if (__m != "${METHOD_STRINGS[dRouteDetail.method]}") {return RESPONSE_405();} {`;
-    for (let i = 0; i < dRouteDetail.params.length; i++) {
-        const {at, name} = dRouteDetail.params[i];
-        code += `let ${name} = __p${at};`;
+function generateMethodSwitchBlock(detailsByMethod: { [method: number]: DRouteDetail }): string {
+    const keys = Object.keys(detailsByMethod);
+    if (keys.length == 0) {
+        return "return RESPONSE_404();";
     }
-    if (dRouteDetail.method == Method.GET) {
-        code += "let search = __ou.searchParams;";
-    } else {
-        code += "let req = __r;";
+    let code = "{ switch (__m) {";
+    for (const key of keys) {
+        const dRouteDetail = detailsByMethod[Number(key)];
+        code += `case "${METHOD_STRINGS[dRouteDetail.method]}": {`;
+        for (let i = 0; i < dRouteDetail.params.length; i++) {
+            const {at, name} = dRouteDetail.params[i];
+            code += `let ${name} = __p${at};`;
+        }
+        if (dRouteDetail.method == Method.GET) {
+            code += "let search = __ou.searchParams; let req = __r;";
+        } else {
+            code += "let req = __r;";
+        }
+        code += `${dRouteDetail.handler} }`;
     }
-    code += `${dRouteDetail.handler} }}`;
+    code += "default: return RESPONSE_405(); } }";
     return code;
 }
 
 function generateDRouteAnyCode(index: number, dRouteAny: DRouteAny, fromStatic: boolean): string {
     let code = "";
-    if (dRouteAny.static != null) {
-        code += `if (__u.length == __i) ${generateDRouteDetailBlock(dRouteAny.static)}`;
+    if (Object.keys(dRouteAny.static).length > 0) {
+        code += `if (__u.length == __i) ${generateMethodSwitchBlock(dRouteAny.static)}`;
     }
 
     for (const key in dRouteAny.staticNext) {
@@ -102,10 +123,10 @@ function generateDRouteAnyCode(index: number, dRouteAny: DRouteAny, fromStatic: 
         code += `{let __lsi = __u.indexOf('/', __i${fromStatic ? "" : " + 1"});__lsi = __lsi == -1 ? __u.length : __lsi;`;
         code += `const __p${index} = __u.substring(__i${fromStatic ? "" : " + 1"}, __lsi);__i = __lsi;`;
         const nextDRouteAny = dRouteAny.dynamicNext;
-        if (nextDRouteAny.dynamic == null) {
+        if (Object.keys(nextDRouteAny.dynamic).length == 0) {
             code += "if (__lsi == __u.length) {return RESPONSE_404();} else ";
         } else {
-            code += `if (__lsi == __u.length) ${generateDRouteDetailBlock(nextDRouteAny.dynamic)} else `;
+            code += `if (__lsi == __u.length) ${generateMethodSwitchBlock(nextDRouteAny.dynamic)} else `;
         }
         code += `${generateDRouteAnyCode(index + 1, nextDRouteAny, false)}}`;
     }
@@ -117,12 +138,12 @@ function generateDRouteAnyCode(index: number, dRouteAny: DRouteAny, fromStatic: 
 }
 
 class Router {
-    private staticRoute: { [key: string]: { method: Method, handler: string } };
+    private staticRoute: { [key: string]: { [method: number]: string } };
     private dynamicRoute: DRouteAny;
 
     constructor() {
         this.staticRoute = {};
-        this.dynamicRoute = { static: null, dynamic: null, staticNext: {}, dynamicNext: null };
+        this.dynamicRoute = emptyDRouteAny();
     }
 
     private registry(method: Method, path: string, handler: Handler) {
@@ -136,10 +157,13 @@ class Router {
         }
     
         if (schemas.length == 0) {
-            if (lastSchema.path in this.staticRoute) {
-                console.log(`Duplicate route ${path}`);
+            if (!(lastSchema.path in this.staticRoute)) {
+                this.staticRoute[lastSchema.path] = {};
+            }
+            if (method in this.staticRoute[lastSchema.path]) {
+                console.log(`Duplicate route ${METHOD_STRINGS[method]} ${path}`);
             } else {
-                this.staticRoute[lastSchema.path] = { method: method, handler: handlerString };
+                this.staticRoute[lastSchema.path][method] = handlerString;
             }
             return;
         }
@@ -151,12 +175,12 @@ class Router {
         for (const schema of schemas) {
             if (schema.isStatic) {
                 if (!(schema.path in dRouteAny.staticNext)) {
-                    dRouteAny.staticNext[schema.path] = { static: null, dynamic: null, staticNext: {}, dynamicNext: null };
+                    dRouteAny.staticNext[schema.path] = emptyDRouteAny();
                 }
                 dRouteAny = dRouteAny.staticNext[schema.path];
             } else {
                 if (dRouteAny.dynamicNext == null) {
-                    dRouteAny.dynamicNext = { static: null, dynamic: null, staticNext: {}, dynamicNext: null };
+                    dRouteAny.dynamicNext = emptyDRouteAny();
                 }
                 if (schema.path.match(/^[a-zA-Z_][a-zA-Z0-9_]*$/) == null) {
                     console.log(`Invalid param name ${schema.path}`);
@@ -170,28 +194,28 @@ class Router {
     
         if (lastSchema.isStatic) {
             if (!(lastSchema.path in dRouteAny.staticNext)) {
-                dRouteAny.staticNext[lastSchema.path] = { static: null, dynamic: null, staticNext: {}, dynamicNext: null };
+                dRouteAny.staticNext[lastSchema.path] = emptyDRouteAny();
             }
             dRouteAny = dRouteAny.staticNext[lastSchema.path];
-            if (dRouteAny.static != null) {
-                console.log(`Duplicate route ${path}`);
+            if (method in dRouteAny.static) {
+                console.log(`Duplicate route ${METHOD_STRINGS[method]} ${path}`);
             } else {
-                dRouteAny.static = { method: method, handler: handlerString, params: params };
+                dRouteAny.static[method] = { method: method, handler: handlerString, params: params };
             }
             return;
         }
     
         if (dRouteAny.dynamicNext == null) {
-            dRouteAny.dynamicNext = { static: null, dynamic: null, staticNext: {}, dynamicNext: null };
+            dRouteAny.dynamicNext = emptyDRouteAny();
         }
     
         dRouteAny = dRouteAny.dynamicNext;
     
-        if (dRouteAny.dynamic != null) {
-            console.log(`Duplicate route ${path}`);
+        if (method in dRouteAny.dynamic) {
+            console.log(`Duplicate route ${METHOD_STRINGS[method]} ${path}`);
         } else {
             params.push({ at: schemas.length, name: lastSchema.path });
-            dRouteAny.dynamic = { method: method, handler: handlerString, params: params };
+            dRouteAny.dynamic[method] = { method: method, handler: handlerString, params: params };
         }
     }
     
@@ -201,6 +225,14 @@ class Router {
     
     get(path: string, handler: GetHandler) {
         this.registry(Method.GET, path, handler);
+    }
+
+    getAuth(path: string, handler: GetAuthHandler) {
+        this.registry(Method.GET, path, handler);
+    }
+
+    delete(path: string, handler: DeleteHandler) {
+        this.registry(Method.DELETE, path, handler);
     }
     
     private compile(header: string): string {
@@ -305,6 +337,33 @@ class Router {
                         return null;
                     }
                 }
+                async function parseRequestBody(req: Request): Promise<Record<string, unknown> | null> {
+                    const contentType = req.headers.get("Content-Type") ?? "";
+                    if (contentType.includes("application/json")) {
+                        try {
+                            const data = await req.json();
+                            if (data != null && typeof data == "object" && !Array.isArray(data)) {
+                                return data as Record<string, unknown>;
+                            }
+                            return null;
+                        } catch (_e) {
+                            return null;
+                        }
+                    }
+                    if (contentType.includes("application/x-www-form-urlencoded")) {
+                        try {
+                            const formData = await req.formData();
+                            const obj: Record<string, unknown> = {};
+                            for (const [k, v] of formData.entries()) {
+                                obj[k] = v;
+                            }
+                            return obj;
+                        } catch (_e) {
+                            return null;
+                        }
+                    }
+                    return null;
+                }
                 function validateAndGetToken(req: Request) {
                     const authorization = req.headers.get("Authorization");
                     if (authorization == null || authorization.length != (7 + 36) || !authorization.startsWith("Bearer ")) {
@@ -323,15 +382,19 @@ class Router {
             code += "switch (__u) {";
             for (const key in this.staticRoute) {
                 if (!Object.hasOwn(this.staticRoute, key)) continue;
-                const {method, handler} = this.staticRoute[key];
-                code += `case "${key}":
-                    if (__m != "${METHOD_STRINGS[method]}") {return RESPONSE_405();}
-                    {${method == Method.GET ? "let search = __ou.searchParams;" : "let req = __r;"}${handler}}`;
+                const methodsMap = this.staticRoute[key];
+                code += `case "${key}": switch (__m) {`;
+                for (const mKey of Object.keys(methodsMap)) {
+                    const mNum = Number(mKey);
+                    const handler = methodsMap[mNum];
+                    code += `case "${METHOD_STRINGS[mNum]}": {${mNum == Method.GET ? "let search = __ou.searchParams; let req = __r;" : "let req = __r;"}${handler}}`;
+                }
+                code += "default: return RESPONSE_405(); }";
             }
             code += "default: break;}";
         }
 
-        if (this.dynamicRoute.dynamic != null || this.dynamicRoute.dynamicNext != null || this.dynamicRoute.staticNext != null) {
+        if (Object.keys(this.dynamicRoute.dynamic).length > 0 || this.dynamicRoute.dynamicNext != null || Object.keys(this.dynamicRoute.staticNext).length > 0) {
             code += "let __i = 0;"
             code += generateDRouteAnyCode(0, this.dynamicRoute, false);
         }
@@ -357,5 +420,5 @@ class Router {
     }
 }
 
-export type { RequestData, PostHandler, GetHandler };
+export type { RequestData, PostHandler, GetHandler, DeleteHandler };
 export { Method, Router };

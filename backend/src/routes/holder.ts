@@ -93,6 +93,9 @@ async function validateAndGetFormData(req: Request): Promise<FormData | null> {
     }
     return await req.formData();
 }
+async function parseRequestBody(_req: Request): Promise<Record<string, unknown> | null> {
+    return null;
+}
 function validateAndGetToken(req: Request) {
     const authorization = req.headers.get("Authorization");
     if (authorization == null || authorization.length != (7 + 36) || !authorization.startsWith("Bearer ")) {
@@ -117,6 +120,7 @@ export {
     RESPONSE_500,
     RESPONSE_503,
     validateAndGetFormData,
+    parseRequestBody,
     validateAndGetToken,
     server,
     ndb,

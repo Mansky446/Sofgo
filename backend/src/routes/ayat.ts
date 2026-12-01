@@ -44,7 +44,7 @@ router.get("/surah/:surahId/ayat", (search: URLSearchParams, surahId: string): R
         const cfrom = parseInt(rawFrom);
         from = Number.isNaN(cfrom) ? from : cfrom;
         if (from >= surah.ayatCount) {
-            new Response(
+            return new Response(
                 JSON.stringify({
                     fetchedCount: 0,
                     data: []
@@ -59,7 +59,7 @@ router.get("/surah/:surahId/ayat", (search: URLSearchParams, surahId: string): R
         const climit = parseInt(rawLimit);
         limit = Number.isNaN(climit) || limit < climit ? limit : climit; 
         if (limit <= 0) {
-            new Response(
+            return new Response(
                 JSON.stringify({
                     fetchedCount: 0,
                     data: []
