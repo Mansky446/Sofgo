@@ -2,6 +2,8 @@ import { MysqlClient } from "@db/mysql";
 import { createServer } from "./server.ts";
 import { UserRepo } from "./models/user.ts";
 import { FavoriteRepo } from "./models/favorite.ts";
+import { PlaylistRepo } from "./models/playlist.ts";
+import { SavedAyatRepo } from "./models/saved_ayat.ts";
 
 async function main() {
     const server = createServer();
@@ -29,6 +31,10 @@ async function main() {
     }
 
     try {
+        console.log("Dropping playlist_items & playlists tables");
+        await PlaylistRepo.dropTables(db);
+        console.log("Dropping saved_ayats table");
+        await SavedAyatRepo.dropTable(db);
         console.log("Dropping favorites table");
         await FavoriteRepo.drop(db);
         console.log("Dropping users table");
@@ -38,6 +44,10 @@ async function main() {
         await UserRepo.create(db);
         console.log("Creating favorites table");
         await FavoriteRepo.create(db);
+        console.log("Creating playlists & playlist_items tables");
+        await PlaylistRepo.createTables(db);
+        console.log("Creating saved_ayats table");
+        await SavedAyatRepo.createTable(db);
 
         console.log("Migration success");
     } catch (e) {

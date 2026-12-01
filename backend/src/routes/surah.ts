@@ -7,7 +7,7 @@ router.get("/init-surah", (): Response => {
 
     for (let i = 0; i < 20; i++) {
         const surah = surahs[i];
-        data[i] = { id: i, no: i + 1, name: surah.name, arabName: surah.arabName, ayatCount: surah.ayatCount };
+        data[i] = { id: i, no: i + 1, name: surah.name, arabName: surah.arabName, ayatCount: surah.ayatCount, from: surah.from, meaning: surah.meaning };
     }
 
     return new Response(
@@ -29,7 +29,7 @@ router.get("/surah", (search: URLSearchParams): Response => {
         const cfrom = parseInt(rawFrom);
         from = Number.isNaN(cfrom) ? from : cfrom;
         if (from >= MAX_SURAH) {
-            new Response(
+            return new Response(
                 JSON.stringify({
                     fetchedCount: 0,
                     data: []
@@ -44,7 +44,7 @@ router.get("/surah", (search: URLSearchParams): Response => {
         const climit = parseInt(rawLimit);
         limit = Number.isNaN(climit) || limit < climit ? limit : climit; 
         if (limit <= 0) {
-            new Response(
+            return new Response(
                 JSON.stringify({
                     fetchedCount: 0,
                     data: []
@@ -60,7 +60,7 @@ router.get("/surah", (search: URLSearchParams): Response => {
 
     for (let i = 0, j = from; i < fetchedCount; i++, j++) {
         const surah = surahs[j];
-        data[i] = { id: j, no: j + 1, name: surah.name, arabName: surah.arabName, ayatCount: surah.ayatCount };
+        data[i] = { id: j, no: j + 1, name: surah.name, arabName: surah.arabName, ayatCount: surah.ayatCount, from: surah.from, meaning: surah.meaning };
     }
 
     return new Response(

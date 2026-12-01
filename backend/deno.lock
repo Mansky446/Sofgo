@@ -1,0 +1,121 @@
+{
+  "version": "5",
+  "specifiers": {
+    "jsr:@db/mysql@^3.0.0-rc.1": "3.0.0-rc.1",
+    "jsr:@std/assert@0.221": "0.221.0",
+    "jsr:@std/assert@0.224": "0.224.0",
+    "jsr:@std/assert@~0.222.1": "0.222.1",
+    "jsr:@std/crypto@0.221": "0.221.0",
+    "jsr:@std/encoding@0.221": "0.221.0",
+    "jsr:@std/encoding@^1.0.11": "1.0.11",
+    "jsr:@std/fmt@0.221": "0.221.0",
+    "jsr:@std/fmt@0.224": "0.224.0",
+    "jsr:@std/fs@0.221": "0.221.0",
+    "jsr:@std/internal@0.224": "0.224.0",
+    "jsr:@std/io@0.221": "0.221.0",
+    "jsr:@std/log@0.221": "0.221.0",
+    "jsr:@std/path@~0.222.1": "0.222.1",
+    "jsr:@std/text@~0.222.1": "0.222.1",
+    "jsr:@stdext/collections@^0.0.5": "0.0.5",
+    "jsr:@stdext/encoding@^0.0.2": "0.0.2",
+    "jsr:@stdext/sql@0.0.0-5": "0.0.0-5"
+  },
+  "jsr": {
+    "@db/mysql@3.0.0-rc.1": {
+      "integrity": "805fc1b0d531ee9fc4512ad77e49853b8f2f01613432c57d3234bc40da42b790",
+      "dependencies": [
+        "jsr:@std/crypto",
+        "jsr:@std/encoding@0.221",
+        "jsr:@std/log",
+        "jsr:@std/path",
+        "jsr:@std/text",
+        "jsr:@stdext/collections",
+        "jsr:@stdext/encoding",
+        "jsr:@stdext/sql"
+      ]
+    },
+    "@std/assert@0.221.0": {
+      "integrity": "a5f1aa6e7909dbea271754fd4ab3f4e687aeff4873b4cef9a320af813adb489a"
+    },
+    "@std/assert@0.222.1": {
+      "integrity": "691637161ee584a9919d1f9950ddd1272feb8e0a19e83aa5b7563cedaf73d74c"
+    },
+    "@std/assert@0.224.0": {
+      "integrity": "8643233ec7aec38a940a8264a6e3eed9bfa44e7a71cc6b3c8874213ff401967f",
+      "dependencies": [
+        "jsr:@std/fmt@0.224",
+        "jsr:@std/internal"
+      ]
+    },
+    "@std/crypto@0.221.0": {
+      "integrity": "d851a335e510bcebcdaa109ac0d8f2075efa5538ead8e3dd5ab5984c7e9a8d6b",
+      "dependencies": [
+        "jsr:@std/assert@0.221",
+        "jsr:@std/encoding@0.221"
+      ]
+    },
+    "@std/encoding@0.221.0": {
+      "integrity": "d1dd76ef0dc5d14088411e6dc1dede53bf8308c95d1537df1214c97137208e45"
+    },
+    "@std/encoding@1.0.11": {
+      "integrity": "e7cef2f0b3153bccc17431e7c864a1de03a4b6d9647389c43e08aaa775d37385"
+    },
+    "@std/fmt@0.221.0": {
+      "integrity": "379fed69bdd9731110f26b9085aeb740606b20428ce6af31ef6bd45ef8efa62a"
+    },
+    "@std/fmt@0.224.0": {
+      "integrity": "e20e9a2312a8b5393272c26191c0a68eda8d2c4b08b046bad1673148f1d69851"
+    },
+    "@std/fs@0.221.0": {
+      "integrity": "028044450299de8ed5a716ade4e6d524399f035513b85913794f4e81f07da286"
+    },
+    "@std/internal@0.224.0": {
+      "integrity": "afc50644f9cdf4495eeb80523a8f6d27226b4b36c45c7c195dfccad4b8509291",
+      "dependencies": [
+        "jsr:@std/fmt@0.224"
+      ]
+    },
+    "@std/io@0.221.0": {
+      "integrity": "faf7f8700d46ab527fa05cc6167f4b97701a06c413024431c6b4d207caa010da"
+    },
+    "@std/log@0.221.0": {
+      "integrity": "562cd3514c4e12767337fca8c5a4b8eed01c49f0e19551d34ea376b243d2c530",
+      "dependencies": [
+        "jsr:@std/assert@0.221",
+        "jsr:@std/fmt@0.221",
+        "jsr:@std/fs",
+        "jsr:@std/io"
+      ]
+    },
+    "@std/path@0.222.1": {
+      "integrity": "aad3e9463ca53b0adb25b4d5beb330025674aaa3278da24c1c261d9289a9e48b",
+      "dependencies": [
+        "jsr:@std/assert@~0.222.1"
+      ]
+    },
+    "@std/text@0.222.1": {
+      "integrity": "2a6ec21c153601829c7d47647945d71a3ec986254f6335dd3c22b5fd8daa9b9a",
+      "dependencies": [
+        "jsr:@std/assert@~0.222.1"
+      ]
+    },
+    "@stdext/collections@0.0.5": {
+      "integrity": "45e8e3dca587ad69a931b59cca002877df56d63f56dceeddbac19f5621d4a8ae"
+    },
+    "@stdext/encoding@0.0.2": {
+      "integrity": "b72e3d7cf1ef6efc19aaca446a9b1a130ea86a2a92dc7dc8396d1cbe386f1f63"
+    },
+    "@stdext/sql@0.0.0-5": {
+      "integrity": "3e083260abf67a727da3730042a4593cded5fc5f0b129405ecc1091f37c4320e",
+      "dependencies": [
+        "jsr:@std/assert@0.224"
+      ]
+    }
+  },
+  "workspace": {
+    "dependencies": [
+      "jsr:@db/mysql@^3.0.0-rc.1",
+      "jsr:@std/encoding@^1.0.11"
+    ]
+  }
+}

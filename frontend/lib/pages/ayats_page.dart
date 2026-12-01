@@ -1,85 +1,206 @@
-import 'dart:collection';
 import 'dart:convert';
-import 'dart:typed_data';
 
-import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart';
+import 'package:sofgo/controllers/audio_controller.dart';
+import 'package:sofgo/controllers/playlist_controller.dart';
+import 'package:sofgo/controllers/preferences_controller.dart';
+import 'package:sofgo/controllers/saved_ayat_controller.dart';
 import 'package:sofgo/models/ayat.dart';
 import 'package:sofgo/models/surah_prev.dart';
+import 'package:sofgo/services/auth_service.dart';
+import 'package:sofgo/theme/app_theme.dart';
+import 'package:sofgo/widgets/create_playlist_dialog.dart';
+import 'package:sofgo/widgets/mini_player.dart';
+import 'package:sofgo/widgets/playlist_cover.dart';
 
-class _AyatStreamData {
-  Ayat data;
-  Uint8List ?audioBuffer;
-  Future<void>? future;
-
-  _AyatStreamData(this.data);
-
-  void clearAudio() {
-    audioBuffer = null;
-  }
-}
-
-class _AyatWidget extends StatefulWidget {
+class _AyatCard extends StatelessWidget {
   final Ayat? data;
-  const _AyatWidget(this.data);
-  
-  @override
-  State<StatefulWidget> createState() => _AyatWidgetState();
-}
+  final bool isCurrentAyat;
+  final bool isPlaying;
+  final bool isLoading;
+  final bool isBookmarked;
+  final double arabicFontSize;
+  final String? arabicFontFamily;
+  final VoidCallback? onPlayTap;
+  final VoidCallback? onBookmarkTap;
 
-class _AyatWidgetState extends State<_AyatWidget> {
+  const _AyatCard({
+    required this.data,
+    required this.isCurrentAyat,
+    required this.isPlaying,
+    required this.isLoading,
+    required this.isBookmarked,
+    required this.arabicFontSize,
+    required this.arabicFontFamily,
+    required this.onPlayTap,
+    required this.onBookmarkTap,
+  });
+
   @override
   Widget build(BuildContext context) {
+    if (data == null) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        child: Container(
+          height: 132,
+          decoration: BoxDecoration(
+            color: AppTheme.surface,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                width: 220,
+                height: 18,
+                decoration: BoxDecoration(
+                  color: AppTheme.surfaceElevated,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Container(
+                  width: 180,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    color: AppTheme.surfaceElevated,
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final ayat = data!;
     return Padding(
-      padding: EdgeInsetsGeometry.all(20),
-      child:  SizedBox(
-        width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      child: Container(
+        decoration: BoxDecoration(
+          color: isCurrentAyat
+              ? AppTheme.primary.withValues(alpha: 0.12)
+              : AppTheme.surface,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: isCurrentAyat
+                ? AppTheme.primary.withValues(alpha: 0.55)
+                : AppTheme.divider,
+          ),
+        ),
+        padding: const EdgeInsets.all(16),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              spacing: 10,
               children: [
                 Container(
+                  width: 34,
+                  height: 34,
                   decoration: BoxDecoration(
-                    border: Border.all(color: Colors.black, width: 1.5),
-                    borderRadius: BorderRadius.circular(24)
+                    gradient: isCurrentAyat ? AppTheme.emeraldGradient : null,
+                    color: isCurrentAyat ? null : AppTheme.surfaceElevated,
+                    borderRadius: BorderRadius.circular(17),
                   ),
-                  width: 48,
-                  height: 48,
                   alignment: Alignment.center,
-                  child: Text(widget.data == null ? "" : "${widget.data!.no}", style: TextStyle(fontSize: 16)),
-                ),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        widget.data?.arabText ?? "",
-                        style: TextStyle(fontSize: 24),
-                        textDirection: TextDirection.rtl,
-                        textAlign: TextAlign.right,
-                      )
-                    ],
+                  child: Text(
+                    '${ayat.no}',
+                    style: TextStyle(
+                      color: isCurrentAyat
+                          ? Colors.white
+                          : AppTheme.textPrimary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
+                ),
+                const Spacer(),
+                IconButton(
+                  tooltip: isBookmarked ? 'Hapus bookmark' : 'Simpan ayat',
+                  onPressed: onBookmarkTap,
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(
+                    isBookmarked
+                        ? Icons.bookmark_rounded
+                        : Icons.bookmark_border_rounded,
+                    color: isBookmarked
+                        ? AppTheme.primary
+                        : AppTheme.textSecondary,
+                    size: 22,
+                  ),
+                ),
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: isPlaying ? 'Jeda ayat' : 'Putar ayat ${ayat.no}',
+                  onPressed: onPlayTap,
+                  visualDensity: VisualDensity.compact,
+                  style: IconButton.styleFrom(
+                    backgroundColor: isCurrentAyat
+                        ? AppTheme.primary
+                        : AppTheme.surfaceElevated,
+                    foregroundColor: isCurrentAyat
+                        ? Colors.black
+                        : AppTheme.textPrimary,
+                  ),
+                  icon: isCurrentAyat && isLoading
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.black,
+                          ),
+                        )
+                      : Icon(
+                          isCurrentAyat && isPlaying
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                          size: 20,
+                        ),
                 ),
               ],
             ),
-            SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 4,
-                children: [
-                  Text(widget.data?.text ?? "", style: TextStyle(fontSize: 16)),
-                  Text(widget.data?.indoText ?? "", style: TextStyle(fontSize: 14))
-                ],
-              )
-            )
+            const SizedBox(height: 14),
+            Text(
+              ayat.arabText,
+              style: TextStyle(
+                color: AppTheme.textPrimary,
+                fontSize: arabicFontSize,
+                fontFamily: arabicFontFamily,
+                height: 1.85,
+                fontWeight: FontWeight.w500,
+              ),
+              textDirection: TextDirection.rtl,
+              textAlign: TextAlign.right,
+            ),
+            const SizedBox(height: 14),
+            if (ayat.text.trim().isNotEmpty) ...[
+              Text(
+                ayat.text,
+                style: const TextStyle(
+                  color: AppTheme.primary,
+                  fontSize: 13.5,
+                  height: 1.45,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+              const SizedBox(height: 6),
+            ],
+            Text(
+              ayat.indoText,
+              style: const TextStyle(
+                color: AppTheme.textSecondary,
+                fontSize: 13.5,
+                height: 1.5,
+              ),
+            ),
           ],
-        )
+        ),
       ),
     );
   }
@@ -87,416 +208,563 @@ class _AyatWidgetState extends State<_AyatWidget> {
 
 class AyatsPage extends StatefulWidget {
   final SurahPrev data;
-  const AyatsPage({super.key, required this.data});
+  final bool autoPlay;
+  const AyatsPage({super.key, required this.data, this.autoPlay = false});
 
   @override
   State<AyatsPage> createState() => _AyatsPageState();
 }
 
-enum _AudioStreamState {
-  play,
-  pause,
-  pauseCompleted,
-  stop
-}
-
 class _AyatsPageState extends State<AyatsPage> {
-  AudioPlayer _player = AudioPlayer();
   List<Ayat?> _ayats = [];
   int _fetchedCount = 0;
-  bool _streamMode = false;
-
-  Queue<_AyatStreamData> _prevs = Queue();
-  Queue<_AyatStreamData> _nexts = Queue();
-  _AyatStreamData? _current;
-
-  double _streamSliderValue = 0;
-  bool _streamSliderOnSlide = false;
-  Duration _currentDuration = Duration.zero;
-  Duration _currentPosition = Duration.zero;
-
-  _AudioStreamState _state = _AudioStreamState.stop;
-
-  Future<Uint8List?> fetchAudio(int id) async {
-    final url = Uri.parse("http://127.0.0.1:4020/stream-ayat/$id");
-    final res = await get(url);
-
-    if (res.statusCode == 200) {
-      return res.bodyBytes;
-    }
-    return null;
-  }
+  bool _hasError = false;
 
   Future<void> fetchNextData() async {
-    final url = Uri.parse("http://127.0.0.1:4020/surah/${widget.data.id}/ayat?from=$_fetchedCount");
-    final res = await get(url);
+    try {
+      final url = Uri.parse(
+        "http://127.0.0.1:4020/surah/${widget.data.id}/ayat?from=$_fetchedCount",
+      );
+      final res = await get(url);
 
-    if (!mounted) {
-      return;
-    }
-
-    if (res.statusCode == 200) {
-      final data = jsonDecode(res.body);
-      int nextFetchedCount = data["fetchedCount"];
-
-      for (var ayat in data["data"]) {
-        _ayats[ayat["no"] - 1] = Ayat(
-          ayat["id"],
-          ayat["no"],
-          ayat["text"],
-          ayat["arabText"],
-          ayat["indoText"]
-        );
+      if (!mounted) {
+        return;
       }
 
-      _fetchedCount += nextFetchedCount;
-    } else {
-      print(res.body);
-    }
-    setState(() {});
-    if (_fetchedCount < widget.data.ayatCount) {
-      fetchNextData();
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+        int nextFetchedCount = data["fetchedCount"];
+
+        for (var ayat in data["data"]) {
+          _ayats[ayat["no"] - 1] = Ayat(
+            ayat["id"],
+            ayat["no"],
+            ayat["text"],
+            ayat["arabText"],
+            ayat["indoText"],
+          );
+        }
+
+        _fetchedCount += nextFetchedCount;
+        AudioController.instance.updateSurahAyats(widget.data.id, _ayats);
+      }
+      setState(() {});
+      if (_fetchedCount < widget.data.ayatCount) {
+        fetchNextData();
+      }
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {});
     }
   }
 
   Future<void> fetchInitData() async {
-    final url = Uri.parse("http://127.0.0.1:4020/surah/${widget.data.id}/init-ayat");
-    final res = await get(url);
+    setState(() {
+      _hasError = false;
+    });
+    try {
+      final url = Uri.parse(
+        "http://127.0.0.1:4020/surah/${widget.data.id}/init-ayat",
+      );
+      final res = await get(url);
 
+      if (!mounted) {
+        return;
+      }
+
+      if (res.statusCode == 200) {
+        final data = jsonDecode(res.body);
+
+        _fetchedCount = data["fetchedCount"];
+        _ayats = List.filled(widget.data.ayatCount, null);
+
+        for (var ayat in data["data"]) {
+          _ayats[ayat["no"] - 1] = Ayat(
+            ayat["id"],
+            ayat["no"],
+            ayat["text"],
+            ayat["arabText"],
+            ayat["indoText"],
+          );
+        }
+        AudioController.instance.updateSurahAyats(widget.data.id, _ayats);
+        setState(() {});
+        if (widget.autoPlay && _ayats.isNotEmpty && _ayats[0] != null) {
+          AudioController.instance.playSurahFromStart(widget.data, _ayats);
+        }
+        if (_fetchedCount < widget.data.ayatCount) {
+          fetchNextData();
+        }
+      } else {
+        setState(() {
+          _hasError = true;
+        });
+      }
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _hasError = true;
+      });
+    }
+  }
+
+  Future<void> _showAddToPlaylistSheet() async {
+    final creds = await AuthService.readStoredCredentials();
+    if (!mounted) {
+      return;
+    }
+    if (creds == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Silakan masuk terlebih dahulu untuk menambah ke playlist'),
+        ),
+      );
+      return;
+    }
+
+    final playlistCtrl = PlaylistController.instance;
+    await playlistCtrl.fetchPlaylists();
     if (!mounted) {
       return;
     }
 
-    if (res.statusCode == 200) {
-      final data = jsonDecode(res.body);
-
-      _fetchedCount = data["fetchedCount"];
-      _ayats = List.filled(widget.data.ayatCount, null);
-
-      for (var ayat in data["data"]) {
-        _ayats[ayat["no"] - 1] = Ayat(
-          ayat["id"],
-          ayat["no"],
-          ayat["text"],
-          ayat["arabText"],
-          ayat["indoText"]
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppTheme.surfaceElevated,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetContext) {
+        return ListenableBuilder(
+          listenable: playlistCtrl,
+          builder: (context, _) {
+            final playlists = playlistCtrl.playlists;
+            return SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 36,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppTheme.textMuted,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Tambah ${widget.data.name} ke Playlist',
+                      style: const TextStyle(
+                        color: AppTheme.textPrimary,
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Container(
+                        width: 44,
+                        height: 44,
+                        decoration: BoxDecoration(
+                          color: AppTheme.primary,
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(Icons.add_rounded, color: Colors.black),
+                      ),
+                      title: const Text(
+                        'Buat Playlist Baru',
+                        style: TextStyle(
+                          color: AppTheme.primary,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      onTap: () async {
+                        final created = await showCreatePlaylistDialog(context);
+                        if (created == null) {
+                          return;
+                        }
+                        try {
+                          await playlistCtrl.addSurahToPlaylist(
+                            created.id,
+                            widget.data.id,
+                          );
+                          if (!sheetContext.mounted) {
+                            return;
+                          }
+                          Navigator.of(sheetContext).pop();
+                          if (!mounted) {
+                            return;
+                          }
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                '${widget.data.name} ditambahkan ke "${created.name}"',
+                              ),
+                            ),
+                          );
+                        } on AuthException catch (e) {
+                          if (!mounted) {
+                            return;
+                          }
+                          ScaffoldMessenger.of(this.context).showSnackBar(
+                            SnackBar(content: Text(e.message)),
+                          );
+                        }
+                      },
+                    ),
+                    if (playlists.isNotEmpty) const Divider(color: AppTheme.divider),
+                    if (playlists.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 12),
+                        child: Text(
+                          'Belum ada playlist. Buat playlist baru di atas.',
+                          style: TextStyle(
+                            color: AppTheme.textSecondary,
+                            fontSize: 13,
+                          ),
+                        ),
+                      )
+                    else
+                      ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 260),
+                        child: ListView.builder(
+                          shrinkWrap: true,
+                          itemCount: playlists.length,
+                          itemBuilder: (context, index) {
+                            final pl = playlists[index];
+                            return ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: PlaylistCover(
+                                coverUrl: pl.coverUrl,
+                                size: 44,
+                                borderRadius: 8,
+                                iconSize: 22,
+                              ),
+                              title: Text(
+                                pl.name,
+                                style: const TextStyle(
+                                  color: AppTheme.textPrimary,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(
+                                '${pl.itemCount} surah',
+                                style: const TextStyle(
+                                  color: AppTheme.textSecondary,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              onTap: () async {
+                                try {
+                                  await playlistCtrl.addSurahToPlaylist(
+                                    pl.id,
+                                    widget.data.id,
+                                  );
+                                  if (!sheetContext.mounted) {
+                                    return;
+                                  }
+                                  Navigator.of(sheetContext).pop();
+                                  if (!mounted) {
+                                    return;
+                                  }
+                                  ScaffoldMessenger.of(this.context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        '${widget.data.name} ditambahkan ke "${pl.name}"',
+                                      ),
+                                    ),
+                                  );
+                                } on AuthException catch (e) {
+                                  if (!mounted) {
+                                    return;
+                                  }
+                                  ScaffoldMessenger.of(this.context).showSnackBar(
+                                    SnackBar(content: Text(e.message)),
+                                  );
+                                }
+                              },
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
         );
-      }
-    } else {
-      print(res.body);
-    }
-    setState(() {});
-    fetchNextData();
+      },
+    );
   }
 
-  Future<void> fetchNextAudio(_AyatStreamData ayatStream) async {
-    Uint8List? buffer = await fetchAudio(ayatStream.data.id);
-    if (!mounted) {
-      return;
-    }
-    ayatStream.audioBuffer = buffer;
-    ayatStream.future = null;
-  }
-
-  Future<void> startPrevAudio() async {
-    late _AyatStreamData streamData;
-
-    if (_prevs.isEmpty) {
-      streamData = _AyatStreamData(_ayats[_current!.data.no - 2]!);
-      Uint8List? buffer = await fetchAudio(streamData.data.id);
+  Future<void> _handleToggleBookmark(Ayat ayat) async {
+    try {
+      final isNowSaved = await SavedAyatController.instance.toggleSaveAyat(
+        widget.data.id,
+        ayat.no,
+      );
       if (!mounted) {
         return;
       }
-      if (buffer == null) {
-        return;
-      }
-      streamData.audioBuffer = buffer;
-    } else {
-      streamData = _prevs.removeLast();
-    }
-
-    _nexts.addFirst(_current!);
-    _current = streamData;
-
-    if (_nexts.length > 3) {
-      _nexts.removeLast();
-    }
-
-    await _player.play(BytesSource(streamData.audioBuffer!));
-  }
-
-  Future<void> startNextAudio() async {
-    if (_nexts.isEmpty) {
-      return;
-    }
-    _AyatStreamData streamData = _nexts.removeFirst();
-
-    if (streamData.audioBuffer != null) {
-      await _player.setSourceBytes(streamData.audioBuffer!);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            isNowSaved
+                ? '${widget.data.name} Ayat ${ayat.no} disimpan'
+                : '${widget.data.name} Ayat ${ayat.no} dihapus dari simpanan',
+          ),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } on AuthException catch (e) {
       if (!mounted) {
         return;
       }
-    } else if (streamData.future != null) {
-      await streamData.future!;
-      if (!mounted) {
-        return;
-      }
-      if (streamData.audioBuffer == null) {
-        return;
-      }
-    } else {
-      return;
-    }
-
-    _prevs.add(_current!);
-    _current = streamData;
-    
-    if (_prevs.length > 3) {
-      _prevs.removeFirst();
-    }
-
-    if (_nexts.isEmpty) {
-      for (int i = streamData.data.no, lastI = streamData.data.no + 2 < widget.data.ayatCount ? streamData.data.no + 2 : widget.data.ayatCount; i < lastI; i++) {
-        _AyatStreamData streamData = _AyatStreamData(_ayats[i]!);
-        streamData.future = fetchNextAudio(streamData);
-        _nexts.add(streamData);
-      }
-    } else {
-      _AyatStreamData lastStreamData = _nexts.last;
-      if (lastStreamData.data.no < widget.data.ayatCount && _nexts.length < 3) {
-        _AyatStreamData newStreamData = _AyatStreamData(_ayats[_nexts.last.data.no]!);
-        newStreamData.future = fetchNextAudio(newStreamData);
-        _nexts.add(newStreamData);
-      }
-    }
-    
-    await _player.play(BytesSource(streamData.audioBuffer!));
-  }
-
-  Future<void> startAudio(Ayat ayat) async {
-    bool lastCurrentIsNull = _current == null;
-    _current = _AyatStreamData(ayat);
-    setState(() {});
-
-    if (lastCurrentIsNull) {
-      Uint8List? buffer = await fetchAudio(ayat.id);
-      if (!mounted) {
-        return;
-      }
-      if (buffer == null) {
-        return;
-      }
-      _current!.audioBuffer = buffer;
-      await _player.setSourceBytes(buffer);
-      if (!mounted) {
-        return;
-      }
-      await _player.resume();
-      if (!mounted) {
-        return;
-      }
-
-      for (int i = ayat.no, lastI = ayat.no + 2 < widget.data.ayatCount ? ayat.no + 2 : widget.data.ayatCount; i < lastI; i++) {
-        _AyatStreamData streamData = _AyatStreamData(_ayats[i]!);
-        streamData.future = fetchNextAudio(streamData);
-        _nexts.add(streamData);
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(e.message)),
+      );
     }
   }
 
   @override
   void initState() {
     super.initState();
+    PreferencesController.instance.saveLastRead(widget.data);
     fetchInitData();
-
-    _player.setReleaseMode(ReleaseMode.release);
-
-    _player.onDurationChanged.listen((duration) {
-      if (!mounted) {
-        return;
-      }
-      _currentDuration = duration;
-      if (duration.compareTo(Duration.zero) == 0) {
-        _streamSliderValue = 0;
-      }
-      setState(() {});
-    });
-
-    _player.onPositionChanged.listen((position) {
-      if (!mounted) {
-        return;
-      }
-      _currentPosition = position;
-      if (!_streamSliderOnSlide) {
-        _streamSliderValue = position.inMilliseconds.toDouble();
-      }
-      setState(() {});
-    });
-
-    _player.onPlayerStateChanged.listen((state) {
-      if (!mounted) {
-        return;
-      }
-      
-      switch (state) {
-        case PlayerState.playing:
-          _state = _AudioStreamState.play;
-          break;
-        case PlayerState.paused:
-          _state = _AudioStreamState.pause;
-          break;
-        case PlayerState.completed:
-          _state = _AudioStreamState.pauseCompleted;
-          _streamSliderValue = 0;
-          if (_nexts.isNotEmpty) {
-            startNextAudio();
-          }
-          break;
-        default:
-          return;
-      }
-      setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    _player.dispose();
-    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final audio = AudioController.instance;
+    final savedCtrl = SavedAyatController.instance;
+    final prefsCtrl = PreferencesController.instance;
+
     return Scaffold(
-      appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(widget.data.name),
-            Text("${widget.data.ayatCount} Ayat", style: TextStyle(fontSize: 12))
-          ],
-        ),
-        actions: [
-          IconButton(
-            onPressed: () {
-              _streamMode = !_streamMode;
-              setState(() {});
-            },
-            icon: Icon(_streamMode ? Icons.headset : Icons.article)
-          ),
-          IconButton(onPressed: () {}, icon: Icon(Icons.play_lesson)),
-        ],
-      ),
-      body: Column(
-        children: [
-          Expanded(
-            child: ListView.builder(
-              itemCount: _ayats.length,
-              itemBuilder: (context, index) {
-                return _AyatWidget(_ayats[index]);
-              },
-            )
-          ),
-          if (_streamMode) ...[
-            Padding(
-              padding: EdgeInsetsGeometry.all(10),
-              child: Column(
-                children: [
-                  Text("Ayat ${_current?.data.no ?? "-"}/${widget.data.ayatCount}"),
-                  Row(
-                    spacing: 10,
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      IconButton(
-                        onPressed: _state == _AudioStreamState.stop || _current!.data.no == 1 ? null : () {
-                          startPrevAudio();
-                        },
-                        icon: Icon(Icons.skip_previous),
-                      ),
-                      IconButton(
-                        onPressed: _fetchedCount == 0 ? null : 
-                          _state == _AudioStreamState.stop ?
-                            () {
-                              startAudio(_ayats[0]!);
-                            } : _state == _AudioStreamState.pause ?
-                            () {
-                              _player.resume();
-                            } :
-                            () {
-                              _player.pause();
-                            },
-                        icon: Icon(_state == _AudioStreamState.play ? Icons.pause : Icons.play_arrow),
-                      ),
-                      IconButton(
-                        onPressed: _state == _AudioStreamState.stop || (_current?.data.no ?? widget.data.ayatCount) == widget.data.ayatCount ? null : () {
-                          startNextAudio();
-                        },
-                        icon: Icon(Icons.skip_next),
-                      )
-                    ],
+      backgroundColor: AppTheme.background,
+      body: ListenableBuilder(
+        listenable: Listenable.merge([audio, savedCtrl, prefsCtrl]),
+        builder: (context, _) {
+          final isSurahActive = audio.currentSurah?.id == widget.data.id &&
+              audio.streamState != AudioStreamState.stop;
+          final isSurahPlaying = isSurahActive && audio.isPlaying;
+          final canPlayFirst = _ayats.isNotEmpty && _ayats[0] != null;
+
+          return CustomScrollView(
+            slivers: [
+              SliverAppBar(
+                pinned: true,
+                expandedHeight: 210,
+                backgroundColor: AppTheme.background,
+                surfaceTintColor: Colors.transparent,
+                title: Text(
+                  widget.data.name,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
                   ),
-                  Row(
-                    spacing: 5,
-                    children: [
-                      SizedBox(
-                        width: 48,
-                        child: Center(
-                          child: Text("${_currentPosition.inMinutes.remainder(60).toString().padLeft(2, '0')}:${_currentPosition.inSeconds.remainder(60).toString().padLeft(2, '0')}"),
-                        )
+                ),
+                actions: [
+                  IconButton(
+                    tooltip: 'Tambah ke Playlist',
+                    onPressed: _showAddToPlaylistSheet,
+                    icon: const Icon(Icons.playlist_add_rounded, size: 26),
+                  ),
+                ],
+                flexibleSpace: FlexibleSpaceBar(
+                  background: Container(
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          Color(0xFF065F46),
+                          Color(0xFF0B2E24),
+                          AppTheme.background,
+                        ],
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
                       ),
-                      Expanded(
-                        child: SliderTheme(
-                          data: SliderTheme.of(context).copyWith(
-                            trackHeight: 6,
-                            thumbShape: const RoundSliderThumbShape(
-                              enabledThumbRadius: 6
+                    ),
+                    child: SafeArea(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 48, 20, 16),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Expanded(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    widget.data.arabName,
+                                    textDirection: TextDirection.rtl,
+                                    style: const TextStyle(
+                                      color: AppTheme.primary,
+                                      fontSize: 28,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    widget.data.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: AppTheme.textPrimary,
+                                      fontSize: 28,
+                                      fontWeight: FontWeight.w800,
+                                      letterSpacing: -0.5,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Text(
+                                    'Surah ke-${widget.data.no} • ${widget.data.ayatCount} Ayat',
+                                    style: const TextStyle(
+                                      color: AppTheme.textSecondary,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
-                            overlayShape: const RoundSliderThumbShape(
-                              enabledThumbRadius: 0
-                            )
-                          ),
-                          child: Slider(
-                            value: _streamSliderValue,
-                            min: 0,
-                            max: _currentDuration.compareTo(Duration.zero) == 0 ? 1 : _currentDuration.inMilliseconds.toDouble(),
-                            onChanged: _state == _AudioStreamState.stop ? null :
-                              _state == _AudioStreamState.play ?
-                                (value) {
-                                  _streamSliderValue = value;
-                                } : 
-                                (value) {
-                                  _streamSliderValue = value;
-                                  setState(() {});
-                                },
-                            onChangeStart:(value) {
-                              _streamSliderOnSlide = true;
-                            },
-                            onChangeEnd: (value) async {
-                              if (!_streamSliderOnSlide) {
-                                return;
-                              }
-                              await _player.seek(Duration(milliseconds: _streamSliderValue.floor()));
-                              if (mounted) {
-                                _streamSliderOnSlide = false;
-                              }
-                            },
-                          ),
+                            const SizedBox(width: 12),
+                            GestureDetector(
+                              onTap: canPlayFirst
+                                  ? () => audio.playSurahFromStart(
+                                        widget.data,
+                                        _ayats,
+                                      )
+                                  : null,
+                              child: Container(
+                                width: 58,
+                                height: 58,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: canPlayFirst
+                                      ? AppTheme.primary
+                                      : AppTheme.surfaceElevated,
+                                  boxShadow: [
+                                    if (canPlayFirst)
+                                      BoxShadow(
+                                        color: AppTheme.primary
+                                            .withValues(alpha: 0.35),
+                                        blurRadius: 16,
+                                        offset: const Offset(0, 6),
+                                      ),
+                                  ],
+                                ),
+                                alignment: Alignment.center,
+                                child: isSurahActive && audio.isLoading
+                                    ? const SizedBox(
+                                        width: 24,
+                                        height: 24,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2.5,
+                                          color: Colors.black,
+                                        ),
+                                      )
+                                    : Icon(
+                                        isSurahPlaying
+                                            ? Icons.pause_rounded
+                                            : Icons.play_arrow_rounded,
+                                        color: canPlayFirst
+                                            ? Colors.black
+                                            : AppTheme.textMuted,
+                                        size: 34,
+                                      ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      SizedBox(
-                        width: 48,
-                        child: Center(
-                          child: Text("${_currentDuration.inMinutes.remainder(60).toString().padLeft(2, '0')}:${_currentDuration.inSeconds.remainder(60).toString().padLeft(2, '0')}"),
-                        )
-                      ),
-                    ],
-                  )
-                ],
-              )
-            )
-          ]
-        ],
-      )
+                    ),
+                  ),
+                ),
+              ),
+              if (_hasError && _fetchedCount == 0)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(
+                          Icons.cloud_off_rounded,
+                          size: 46,
+                          color: AppTheme.textSecondary,
+                        ),
+                        const SizedBox(height: 12),
+                        const Text(
+                          'Gagal memuat ayat surah',
+                          style: TextStyle(
+                            color: AppTheme.textPrimary,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          onPressed: fetchInitData,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppTheme.primary,
+                            foregroundColor: Colors.black,
+                          ),
+                          child: const Text('Coba Lagi'),
+                        ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final ayat = _ayats[index];
+                      final isCurrentAyat = ayat != null &&
+                          audio.currentSurah?.id == widget.data.id &&
+                          audio.currentAyat?.id == ayat.id &&
+                          audio.streamState != AudioStreamState.stop;
+                      final isBookmarked = ayat != null &&
+                          savedCtrl.isSaved(widget.data.id, ayat.no);
+
+                      return _AyatCard(
+                        data: ayat,
+                        isCurrentAyat: isCurrentAyat,
+                        isPlaying: isCurrentAyat && audio.isPlaying,
+                        isLoading: isCurrentAyat && audio.isLoading,
+                        isBookmarked: isBookmarked,
+                        arabicFontSize: prefsCtrl.arabicFontSize,
+                        arabicFontFamily: prefsCtrl.resolvedArabicFontFamily,
+                        onPlayTap: ayat == null
+                            ? null
+                            : () => audio.playAyat(widget.data, _ayats, index),
+                        onBookmarkTap: ayat == null
+                            ? null
+                            : () => _handleToggleBookmark(ayat),
+                      );
+                    },
+                    childCount: _ayats.length,
+                  ),
+                ),
+              const SliverToBoxAdapter(child: SizedBox(height: 20)),
+            ],
+          );
+        },
+      ),
+      bottomNavigationBar: const SafeArea(
+        top: false,
+        child: MiniPlayer(),
+      ),
     );
   }
 }

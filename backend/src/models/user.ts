@@ -158,6 +158,18 @@ class UserRepo {
 
         return true;
     }
+
+    static async authByToken(db: MysqlPoolClient, token: string): Promise<number | null> {
+        try {
+            const result = await db.queryOne("SELECT id FROM users WHERE sessionId = ?;", [token]);
+            if (!result) {
+                return null;
+            }
+            return result.id as number;
+        } catch (e) {
+            throw e;
+        }
+    }
     
     static async authAndGet(db: MysqlPoolClient, token: string, id: number): Promise<User | null> {
         try {
