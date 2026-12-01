@@ -13,8 +13,8 @@
         "default": {
             "env": true,
             "net": true,
-            "read": ["cache"],
-            "write": ["cache"]
+            "read": ["cache", "uploads"],
+            "write": ["cache", "uploads"]
         }
     },
     "tasks": {

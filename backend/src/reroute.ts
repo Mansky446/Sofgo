@@ -14,6 +14,7 @@ async function main() {
             import { getCachePath } from "../models/cache.ts";
             import { UserRepo } from "../models/user.ts";
             import { PlaylistRepo } from "../models/playlist.ts";
+            import { MAX_UPLOAD_BYTES, UploadStorage } from "../models/upload.ts";
             import { SavedAyatRepo } from "../models/saved_ayat.ts";
             import { IbadahCache } from "../models/ibadah_cache.ts";
         `);

@@ -1,4 +1,5 @@
 import { PlaylistRepo } from "../models/playlist.ts";
+import { MAX_UPLOAD_BYTES, UploadStorage } from "../models/upload.ts";
 import { UserRepo } from "../models/user.ts";
 import {
     ndb,
@@ -110,6 +111,83 @@ router.post("/playlists", async (req: Request): Promise<Response> => {
         if (db) {
             await db.release();
         }
+    }
+});
+
+router.post("/playlists/cover", async (req: Request): Promise<Response> => {
+    const token = validateAndGetToken(req);
+    if (!token) {
+        return RESPONSE_401();
+    }
+
+    const contentType = req.headers.get("Content-Type") ?? "";
+    if (!contentType.includes("multipart/form-data")) {
+        return RESPONSE_400();
+    }
+
+    let formData: FormData;
+    try {
+        formData = await req.formData();
+    } catch (_e) {
+        return RESPONSE_400();
+    }
+
+    const entry = formData.get("file") ?? formData.get("cover") ?? formData.get("image");
+    if (!(entry instanceof File)) {
+        return RESPONSE_400();
+    }
+
+    if (entry.size <= 0 || entry.size > MAX_UPLOAD_BYTES) {
+        return RESPONSE_400();
+    }
+
+    const ext = UploadStorage.resolveExtension(entry.name, entry.type);
+    if (!ext) {
+        return RESPONSE_400();
+    }
+
+    let db;
+    try {
+        db = await ndb.clientPool.acquire();
+        const userId = await UserRepo.authByToken(db, token);
+        if (userId == null) {
+            return RESPONSE_401();
+        }
+        const bytes = new Uint8Array(await entry.arrayBuffer());
+        const relativePath = await UploadStorage.saveCoverImage(bytes, ext);
+        const origin = new URL(req.url).origin;
+        const coverUrl = `${origin}${relativePath}`;
+        return new Response(
+            JSON.stringify({ cover_url: coverUrl, path: relativePath }),
+            RESPONSE_INIT_200
+        );
+    } catch (_e) {
+        return RESPONSE_500();
+    } finally {
+        if (db) {
+            await db.release();
+        }
+    }
+});
+
+router.get("/uploads/:filename", async (filename: string): Promise<Response> => {
+    const resolved = UploadStorage.validateAndResolvePath(filename);
+    if (!resolved) {
+        return RESPONSE_404();
+    }
+
+    try {
+        const file = await Deno.open(resolved.path, { read: true });
+        return new Response(file.readable, {
+            status: 200,
+            statusText: "OK",
+            headers: {
+                "Content-Type": resolved.contentType,
+                "Cache-Control": "public, max-age=31536000"
+            }
+        });
+    } catch (_e) {
+        return RESPONSE_404();
     }
 });
 

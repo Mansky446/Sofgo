@@ -75,6 +75,46 @@ class PlaylistController extends ChangeNotifier {
     }
   }
 
+  Future<String> uploadCoverImage(Uint8List bytes, String filename) async {
+    final token = await _getToken();
+    if (token == null) {
+      throw const AuthException('Silakan masuk terlebih dahulu');
+    }
+
+    final req = http.MultipartRequest(
+      'POST',
+      Uri.parse('${AuthService.baseUrl}/playlists/cover'),
+    );
+    req.headers['Authorization'] = 'Bearer $token';
+    req.files.add(
+      http.MultipartFile.fromBytes(
+        'file',
+        bytes,
+        filename: filename,
+      ),
+    );
+
+    final streamed = await req.send();
+    final res = await http.Response.fromStream(streamed);
+
+    if (res.statusCode == 200) {
+      final decoded = jsonDecode(res.body) as Map<String, dynamic>;
+      final coverUrl = decoded['cover_url']?.toString();
+      if (coverUrl != null && coverUrl.isNotEmpty) {
+        return coverUrl;
+      }
+    }
+    if (res.statusCode == 401) {
+      throw const AuthException('Sesi berakhir, silakan masuk kembali');
+    }
+    if (res.statusCode == 400) {
+      throw const AuthException(
+        'Format gambar harus JPG/PNG/WEBP/GIF (maks. 5 MB)',
+      );
+    }
+    throw const AuthException('Gagal mengunggah gambar sampul');
+  }
+
   Future<Playlist?> createPlaylist(
     String name, {
     String? description,

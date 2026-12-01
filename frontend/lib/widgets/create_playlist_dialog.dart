@@ -1,11 +1,14 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:sofgo/controllers/playlist_controller.dart';
 import 'package:sofgo/models/playlist.dart';
 import 'package:sofgo/services/auth_service.dart';
 import 'package:sofgo/theme/app_theme.dart';
 import 'package:sofgo/widgets/playlist_cover.dart';
 
-/// Dialog reusable untuk membuat playlist baru beserta sampul preset/URL.
+/// Dialog reusable untuk membuat playlist baru beserta sampul preset/galeri/URL.
 Future<Playlist?> showCreatePlaylistDialog(BuildContext context) {
   return showDialog<Playlist?>(
     context: context,
@@ -37,9 +40,14 @@ class _PlaylistFormDialogState extends State<_PlaylistFormDialog> {
   late final TextEditingController _nameController;
   late final TextEditingController _descController;
   late final TextEditingController _coverUrlController;
+  final ImagePicker _picker = ImagePicker();
+
   String? _selectedPreset;
+  Uint8List? _pickedImageBytes;
+  String? _pickedFileName;
   String? _errorText;
   bool _isSubmitting = false;
+  bool _isUploadingCover = false;
 
   bool get _isEditing => widget.existing != null;
 
@@ -77,6 +85,36 @@ class _PlaylistFormDialogState extends State<_PlaylistFormDialog> {
     return _selectedPreset;
   }
 
+  Future<void> _pickFromGallery() async {
+    try {
+      final picked = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1024,
+        imageQuality: 85,
+      );
+      if (picked == null) {
+        return;
+      }
+      final bytes = await picked.readAsBytes();
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _pickedImageBytes = bytes;
+        _pickedFileName = picked.name.isNotEmpty ? picked.name : 'cover.jpg';
+        _coverUrlController.clear();
+        _errorText = null;
+      });
+    } catch (_) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _errorText = 'Gagal membuka galeri gambar';
+      });
+    }
+  }
+
   Future<void> _submit() async {
     final name = _nameController.text.trim();
     if (name.isEmpty) {
@@ -92,8 +130,8 @@ class _PlaylistFormDialogState extends State<_PlaylistFormDialog> {
       return;
     }
 
-    final cover = _effectiveCoverUrl;
-    if (cover != null && cover.length > 500) {
+    String? cover = _effectiveCoverUrl;
+    if (_pickedImageBytes == null && cover != null && cover.length > 500) {
       setState(() {
         _errorText = 'URL sampul maksimal 500 karakter';
       });
@@ -103,10 +141,25 @@ class _PlaylistFormDialogState extends State<_PlaylistFormDialog> {
     setState(() {
       _errorText = null;
       _isSubmitting = true;
+      _isUploadingCover = _pickedImageBytes != null;
     });
 
     try {
       final ctrl = PlaylistController.instance;
+      if (_pickedImageBytes != null) {
+        cover = await ctrl.uploadCoverImage(
+          _pickedImageBytes!,
+          _pickedFileName ?? 'cover.jpg',
+        );
+      }
+
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _isUploadingCover = false;
+      });
+
       final Playlist? result = _isEditing
           ? await ctrl.updatePlaylist(
               widget.existing!.id,
@@ -130,6 +183,7 @@ class _PlaylistFormDialogState extends State<_PlaylistFormDialog> {
       setState(() {
         _errorText = e.message;
         _isSubmitting = false;
+        _isUploadingCover = false;
       });
     } catch (_) {
       if (!mounted) {
@@ -140,12 +194,60 @@ class _PlaylistFormDialogState extends State<_PlaylistFormDialog> {
             ? 'Gagal memperbarui playlist'
             : 'Gagal membuat playlist';
         _isSubmitting = false;
+        _isUploadingCover = false;
       });
     }
   }
 
+  Widget _buildCoverPreview() {
+    if (_pickedImageBytes != null) {
+      return Stack(
+        alignment: Alignment.center,
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.memory(
+              _pickedImageBytes!,
+              width: 84,
+              height: 84,
+              fit: BoxFit.cover,
+            ),
+          ),
+          if (_isUploadingCover)
+            Container(
+              width: 84,
+              height: 84,
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.55),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              alignment: Alignment.center,
+              child: const SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2.4,
+                  color: AppTheme.spotifyGreen,
+                ),
+              ),
+            ),
+        ],
+      );
+    }
+
+    return PlaylistCover(
+      coverUrl: _effectiveCoverUrl,
+      size: 84,
+      borderRadius: 12,
+      iconSize: 36,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final dialogWidth =
+        (MediaQuery.sizeOf(context).width - 80).clamp(260.0, 380.0);
+
     return AlertDialog(
       backgroundColor: AppTheme.surfaceElevated,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
@@ -157,86 +259,95 @@ class _PlaylistFormDialogState extends State<_PlaylistFormDialog> {
           fontSize: 18,
         ),
       ),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: PlaylistCover(
-                coverUrl: _effectiveCoverUrl,
-                size: 76,
-                borderRadius: 12,
-                iconSize: 34,
-              ),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: _nameController,
-              autofocus: !_isEditing,
-              style: const TextStyle(color: AppTheme.textPrimary),
-              decoration: InputDecoration(
-                labelText: 'Nama Playlist',
-                labelStyle: const TextStyle(color: AppTheme.textSecondary),
-                hintText: 'Misal: Murottal Pagi',
-                hintStyle: const TextStyle(color: AppTheme.textMuted),
-                errorText: _errorText,
-                filled: true,
-                fillColor: AppTheme.surface,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide.none,
+      content: SizedBox(
+        width: dialogWidth,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(child: _buildCoverPreview()),
+              if (_isUploadingCover) ...[
+                const SizedBox(height: 6),
+                const Center(
+                  child: Text(
+                    'Mengunggah gambar sampul...',
+                    style: TextStyle(
+                      color: AppTheme.spotifyGreen,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 14),
+              TextField(
+                controller: _nameController,
+                autofocus: !_isEditing,
+                style: const TextStyle(color: AppTheme.textPrimary),
+                decoration: InputDecoration(
+                  labelText: 'Nama Playlist',
+                  labelStyle: const TextStyle(color: AppTheme.textSecondary),
+                  hintText: 'Misal: Murottal Pagi',
+                  hintStyle: const TextStyle(color: AppTheme.textMuted),
+                  errorText: _errorText,
+                  filled: true,
+                  fillColor: AppTheme.surface,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide.none,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _descController,
-              maxLines: 2,
-              style: const TextStyle(color: AppTheme.textPrimary),
-              decoration: InputDecoration(
-                labelText: 'Deskripsi (opsional)',
-                labelStyle: const TextStyle(color: AppTheme.textSecondary),
-                hintText: 'Catatan singkat playlist',
-                hintStyle: const TextStyle(color: AppTheme.textMuted),
-                filled: true,
-                fillColor: AppTheme.surface,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide.none,
+              const SizedBox(height: 12),
+              TextField(
+                controller: _descController,
+                maxLines: 2,
+                style: const TextStyle(color: AppTheme.textPrimary),
+                decoration: InputDecoration(
+                  labelText: 'Deskripsi (opsional)',
+                  labelStyle: const TextStyle(color: AppTheme.textSecondary),
+                  hintText: 'Catatan singkat playlist',
+                  hintStyle: const TextStyle(color: AppTheme.textMuted),
+                  filled: true,
+                  fillColor: AppTheme.surface,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide.none,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 14),
-            const Text(
-              'Pilih Sampul Tema Islami',
-              style: TextStyle(
-                color: AppTheme.textSecondary,
-                fontSize: 12.5,
-                fontWeight: FontWeight.w600,
+              const SizedBox(height: 14),
+              const Text(
+                'Pilih Sampul Tema Islami',
+                style: TextStyle(
+                  color: AppTheme.textSecondary,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              height: 52,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: kPlaylistCoverPresets.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 8),
-                itemBuilder: (context, index) {
-                  final preset = kPlaylistCoverPresets[index];
-                  final isSelected = _coverUrlController.text.trim().isEmpty &&
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: kPlaylistCoverPresets.map((preset) {
+                  final isSelected = _pickedImageBytes == null &&
+                      _coverUrlController.text.trim().isEmpty &&
                       _selectedPreset == preset.value;
                   return GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        _selectedPreset = preset.value;
-                        _coverUrlController.clear();
-                      });
-                    },
+                    onTap: _isSubmitting
+                        ? null
+                        : () {
+                            setState(() {
+                              _pickedImageBytes = null;
+                              _pickedFileName = null;
+                              _selectedPreset = preset.value;
+                              _coverUrlController.clear();
+                            });
+                          },
                     child: Container(
-                      width: 50,
-                      height: 50,
+                      width: 48,
+                      height: 48,
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           colors: preset.colors,
@@ -251,34 +362,68 @@ class _PlaylistFormDialogState extends State<_PlaylistFormDialog> {
                       child: Icon(preset.icon, color: Colors.white, size: 22),
                     ),
                   );
+                }).toList(),
+              ),
+              const SizedBox(height: 12),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _isSubmitting ? null : _pickFromGallery,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: AppTheme.spotifyGreen,
+                    side: BorderSide(
+                      color: AppTheme.spotifyGreen.withValues(alpha: 0.6),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                  icon: const Icon(Icons.photo_library_rounded, size: 18),
+                  label: Text(
+                    _pickedImageBytes != null
+                        ? 'Ganti Gambar dari Galeri'
+                        : 'Pilih dari Galeri',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _coverUrlController,
+                onChanged: (_) {
+                  setState(() {
+                    if (_coverUrlController.text.trim().isNotEmpty) {
+                      _pickedImageBytes = null;
+                      _pickedFileName = null;
+                    }
+                  });
                 },
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _coverUrlController,
-              onChanged: (_) => setState(() {}),
-              style: const TextStyle(
-                color: AppTheme.textPrimary,
-                fontSize: 13,
-              ),
-              decoration: InputDecoration(
-                labelText: 'Atau URL Gambar Sampul (opsional)',
-                labelStyle: const TextStyle(
-                  color: AppTheme.textSecondary,
-                  fontSize: 12.5,
+                style: const TextStyle(
+                  color: AppTheme.textPrimary,
+                  fontSize: 13,
                 ),
-                hintText: 'https://...',
-                hintStyle: const TextStyle(color: AppTheme.textMuted),
-                filled: true,
-                fillColor: AppTheme.surface,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  borderSide: BorderSide.none,
+                decoration: InputDecoration(
+                  labelText: 'Atau URL Gambar Sampul (opsional)',
+                  labelStyle: const TextStyle(
+                    color: AppTheme.textSecondary,
+                    fontSize: 12.5,
+                  ),
+                  hintText: 'https://...',
+                  hintStyle: const TextStyle(color: AppTheme.textMuted),
+                  filled: true,
+                  fillColor: AppTheme.surface,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: BorderSide.none,
+                  ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       actions: [
@@ -292,7 +437,7 @@ class _PlaylistFormDialogState extends State<_PlaylistFormDialog> {
         FilledButton(
           onPressed: _isSubmitting ? null : _submit,
           style: FilledButton.styleFrom(
-            backgroundColor: AppTheme.primary,
+            backgroundColor: AppTheme.spotifyGreen,
             foregroundColor: Colors.black,
             shape: const StadiumBorder(),
           ),
